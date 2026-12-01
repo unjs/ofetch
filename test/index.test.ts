@@ -178,6 +178,23 @@ describe("ofetch", () => {
     expect(body).to.deep.eq(message);
   });
 
+  it("stringifies a plain object body with a buffer property", async () => {
+    const { body } = await $fetch(getURL("post"), {
+      method: "POST",
+      body: { buffer: "hello" },
+    });
+    expect(body).to.deep.eq({ buffer: "hello" });
+  });
+
+  it("does not stringify a Uint8Array body", async () => {
+    const { body } = await $fetch(getURL("echo"), {
+      method: "POST",
+      body: new TextEncoder().encode("hello"),
+      headers: { "Content-Type": "text/plain" },
+    });
+    expect(body).to.equal("hello");
+  });
+
   it("Handle ReadableStream body", async () => {
     const message = "Hallo von Pascal";
     const { body } = await $fetch(getURL("echo"), {

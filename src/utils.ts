@@ -28,7 +28,10 @@ export function isJSONSerializable(value: any): boolean {
   if (Array.isArray(value)) {
     return true;
   }
-  if (value.buffer) {
+  // Typed arrays, DataView and Buffer hold binary data and are not JSON.
+  // Checking value.buffer instead would also reject plain objects that
+  // happen to have a `buffer` property, like { buffer: "hello" }.
+  if (ArrayBuffer.isView(value)) {
     return false;
   }
   // `FormData` and `URLSearchParams` shouldn't have a `toJSON` method,

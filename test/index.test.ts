@@ -127,6 +127,7 @@ describe("ofetch", () => {
       "model/step+xml",
       "message/imdn+xml",
       "application/rss+xml; charset=utf-8",
+      "application/rss+xml ; charset=utf-8",
     ]) {
       expect(
         await $fetch(getURL(`content-type?type=${encodeURIComponent(type)}`))

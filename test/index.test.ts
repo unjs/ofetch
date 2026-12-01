@@ -110,6 +110,25 @@ describe("ofetch", () => {
     expect(await $fetch(getURL("binary"))).to.be.instanceOf(Blob);
   });
 
+  it("matches response type on content-type case and spacing", async () => {
+    const stub = (contentType: string) =>
+      $fetch.create({}, {
+        fetch: async () =>
+          new Response('{"ok":true}', {
+            headers: { "Content-Type": contentType },
+          }),
+      } as any);
+    expect(await stub("TEXT/PLAIN")("https://example.invalid")).to.equal(
+      '{"ok":true}'
+    );
+    expect(
+      await stub("Text/Event-Stream")("https://example.invalid")
+    ).to.be.instanceOf(ReadableStream);
+    expect(
+      await stub("application/json ; charset=utf-8")("https://example.invalid")
+    ).to.deep.equal({ ok: true });
+  });
+
   it("baseURL", async () => {
     expect(await $fetch("/x?foo=123", { baseURL: getURL("url") })).to.equal(
       "/url/x?foo=123"

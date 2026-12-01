@@ -215,9 +215,10 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       switch (responseType) {
         case "json": {
           const data = await context.response.text();
-          if (data) {
-            const parseFunction = context.options.parseResponse || JSON.parse;
-            context.response._data = parseFunction(data);
+          if (context.options.parseResponse) {
+            context.response._data = context.options.parseResponse(data);
+          } else if (data) {
+            context.response._data = JSON.parse(data);
           }
           break;
         }

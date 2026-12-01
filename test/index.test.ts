@@ -126,6 +126,7 @@ describe("ofetch", () => {
       "image/svg+xml",
       "model/step+xml",
       "message/imdn+xml",
+      "application/x-foo+bar+xml",
       "application/rss+xml; charset=utf-8",
       "application/rss+xml ; charset=utf-8",
     ]) {

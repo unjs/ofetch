@@ -128,9 +128,9 @@ function mergeHeaders(
   }
   const headers = new Headers(defaults);
   if (input) {
-    for (const [key, value] of Symbol.iterator in input || Array.isArray(input)
-      ? input
-      : new Headers(input)) {
+    // Normalize through Headers first so repeated values from an array
+    // of tuples are combined instead of overwritten by set().
+    for (const [key, value] of new Headers(input)) {
       headers.set(key, value);
     }
   }

@@ -397,6 +397,33 @@ describe("ofetch", () => {
     ).toMatchObject({ foo: "2", bar: "3" });
   });
 
+  it("keeps repeated request headers when defaults exist", async () => {
+    const echoAccept = async (_url: any, init: any) =>
+      new Response(new Headers(init.headers).get("accept") || "", {
+        headers: { "Content-Type": "text/plain" },
+      });
+    const headers: [string, string][] = [
+      ["Accept", "application/json"],
+      ["Accept", "text/plain"],
+    ];
+    const client = $fetch.create({ headers: { "x-client": "demo" } }, {
+      fetch: echoAccept,
+    } as any);
+    expect(await client("https://example.invalid", { headers })).to.equal(
+      "application/json, text/plain"
+    );
+    // A request header still overrides a default of the same name.
+    const overriding = $fetch.create(
+      { headers: { Accept: "application/json" } },
+      { fetch: echoAccept } as any
+    );
+    expect(
+      await overriding("https://example.invalid", {
+        headers: { Accept: "text/plain" },
+      })
+    ).to.equal("text/plain");
+  });
+
   it("hook errors", async () => {
     // onRequest
     await expect(

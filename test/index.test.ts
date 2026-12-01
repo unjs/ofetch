@@ -56,6 +56,14 @@ describe("ofetch", () => {
         "/204",
         () => null // eslint-disable-line unicorn/no-null
       )
+      .all(
+        "/empty",
+        () =>
+          new Response("", {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+      )
       .all("/timeout", async () => {
         await new Promise((resolve) => {
           setTimeout(() => {
@@ -89,6 +97,17 @@ describe("ofetch", () => {
       "Cok"
     );
     expect(called).to.equal(1);
+
+    let emptyCalls = 0;
+    const emptyResult = await $fetch(getURL("empty"), {
+      parseResponse: (r) => {
+        emptyCalls++;
+        return r || "fallback";
+      },
+    });
+    expect(emptyResult).to.equal("fallback");
+    expect(emptyCalls).to.equal(1);
+    expect(await $fetch(getURL("empty"))).to.equal(undefined);
   });
 
   it("allows specifying FetchResponse method", async () => {

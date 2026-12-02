@@ -150,6 +150,24 @@ describe("ofetch", () => {
       expect(headers).to.include({ "content-type": "application/json" });
     }
 
+    const request = new Request(getURL("echo"), { method: "POST" });
+    const requestBody = await $fetch(request, { body: false });
+    expect(requestBody.body).to.equal("false");
+    expect(requestBody.headers).to.include({
+      "content-type": "application/json",
+    });
+
+    let emptyBodyContentType;
+    const emptyBody = await $fetch(getURL("echo"), {
+      method: "POST",
+      body: "",
+      onRequest({ options }) {
+        emptyBodyContentType = options.headers.get("content-type");
+      },
+    });
+    expect(emptyBody.body).to.equal("");
+    expect(emptyBodyContentType).toBe(null);
+
     const { headers } = await $fetch(getURL("echo"), {
       method: "POST",
       body: null, // eslint-disable-line unicorn/no-null

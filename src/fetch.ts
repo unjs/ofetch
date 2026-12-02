@@ -127,10 +127,15 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       }
     }
 
+    const method =
+      context.options.method ||
+      (typeof context.request === "string" ? undefined : context.request.method);
+
     if (
       context.options.body !== undefined &&
       context.options.body !== null &&
-      isPayloadMethod(context.options.method)
+      context.options.body !== "" &&
+      isPayloadMethod(method)
     ) {
       if (isJSONSerializable(context.options.body)) {
         const contentType = context.options.headers.get("content-type");

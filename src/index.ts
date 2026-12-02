@@ -1,7 +1,9 @@
-import { createFetch } from "./base.ts";
+﻿import { createFetch } from "./base.ts";
 import type { $Fetch } from "./types.ts";
 
 export * from "./base.ts";
+export { createDedupe } from "./dedupe.ts";
+export type { DedupeOptions } from "./dedupe.ts";
 
 export type * from "./types.ts";
 

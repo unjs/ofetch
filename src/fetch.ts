@@ -33,6 +33,44 @@ const retryStatusCodes = new Set([
 // https://developer.mozilla.org/en-US/docs/Web/API/Response/body
 const nullBodyResponses = new Set([101, 204, 205, 304]);
 
+// https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After
+const defaultRetryAfterMax = 60_000;
+
+function parseRetryAfter(header: string | null | undefined) {
+  if (!header) {
+    return undefined;
+  }
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, seconds * 1000);
+  }
+  const date = Date.parse(header);
+  if (!Number.isNaN(date)) {
+    return Math.max(0, date - Date.now());
+  }
+  return undefined;
+}
+
+// Undefined means the response should not be retried.
+function resolveRetryDelay(context: FetchContext) {
+  const { retryAfter, retryDelay } = context.options;
+  if (retryDelay !== undefined) {
+    return typeof retryDelay === "function" ? retryDelay(context) : retryDelay;
+  }
+  if (retryAfter === false) {
+    return 0;
+  }
+  const retryAfterDelay = parseRetryAfter(
+    context.response?.headers.get("retry-after")
+  );
+  if (retryAfterDelay === undefined) {
+    return 0;
+  }
+  const retryAfterMax =
+    typeof retryAfter === "number" ? retryAfter : defaultRetryAfterMax;
+  return retryAfterDelay > retryAfterMax ? undefined : retryAfterDelay;
+}
+
 export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
   const { fetch = globalThis.fetch } = globalOptions;
 
@@ -61,18 +99,17 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
           ? context.options.retryStatusCodes.includes(responseCode)
           : retryStatusCodes.has(responseCode))
       ) {
-        const retryDelay =
-          typeof context.options.retryDelay === "function"
-            ? context.options.retryDelay(context)
-            : context.options.retryDelay || 0;
-        if (retryDelay > 0) {
-          await new Promise((resolve) => setTimeout(resolve, retryDelay));
+        const retryDelay = resolveRetryDelay(context);
+        if (retryDelay !== undefined) {
+          if (retryDelay > 0) {
+            await new Promise((resolve) => setTimeout(resolve, retryDelay));
+          }
+          // Timeout
+          return $fetchRaw(context.request, {
+            ...context.options,
+            retry: retries - 1,
+          });
         }
-        // Timeout
-        return $fetchRaw(context.request, {
-          ...context.options,
-          retry: retries - 1,
-        });
       }
     }
 

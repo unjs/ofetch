@@ -325,7 +325,9 @@ describe("ofetch", () => {
     ).catch((error_: any) => error_);
     expect(error.status).to.equal(429);
     expect(retryAfterHits.length).to.equal(2);
-    expect(retryAfterHits[1] - retryAfterHits[0]).toBeGreaterThanOrEqual(900);
+    expect(retryAfterHits[1]).toBeGreaterThanOrEqual(
+      Date.parse(retryAfter) - 100
+    );
   });
 
   it("aborts during the retry wait", async () => {

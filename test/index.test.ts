@@ -328,6 +328,18 @@ describe("ofetch", () => {
     expect(retryAfterHits[1] - retryAfterHits[0]).toBeGreaterThanOrEqual(900);
   });
 
+  it("aborts during the retry wait", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const error = await $fetch(getURL("retry-after?retry-after=2"), {
+      signal: controller.signal,
+    }).catch((error_: any) => error_);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
   it("gives the retried attempt a fresh timeout", async () => {
     const error = await $fetch(getURL("retry-after?retry-after=1"), {
       timeout: 500,

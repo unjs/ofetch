@@ -71,6 +71,22 @@ function resolveRetryDelay(context: FetchContext) {
   return retryAfterDelay > retryAfterMax ? undefined : retryAfterDelay;
 }
 
+function wait(delay: number, signal?: AbortSignal | null) {
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delay);
+    if (signal?.aborted) {
+      finish();
+      return;
+    }
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
 export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
   const { fetch = globalThis.fetch } = globalOptions;
 
@@ -102,7 +118,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         const retryDelay = resolveRetryDelay(context);
         if (retryDelay !== undefined) {
           if (retryDelay > 0) {
-            await new Promise((resolve) => setTimeout(resolve, retryDelay));
+            await wait(retryDelay, context.options.signal);
           }
           // Timeout
           return $fetchRaw(context.request, {

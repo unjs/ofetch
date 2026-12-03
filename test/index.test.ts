@@ -309,13 +309,36 @@ describe("ofetch", () => {
     expect(race).to.equal("fast");
   });
 
-  it("waits for retry-after seconds", async () => {
-    const error = await $fetch(getURL("retry-after?retry-after=1")).catch(
+  it.each([429, 503])(
+    "waits for retry-after seconds on a %i",
+    async (status) => {
+      const started = Date.now();
+      const error = await $fetch(
+        getURL(`retry-after?status=${status}&retry-after=1`)
+      ).catch((error_: any) => error_);
+      expect(error.status).to.equal(status);
+      expect(retryAfterHits.length).to.equal(2);
+      expect(retryAfterHits[1] - retryAfterHits[0]).toBeGreaterThanOrEqual(900);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    }
+  );
+
+  it("retries at once for an unparseable retry-after", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=soon")).catch(
       (error_: any) => error_
     );
     expect(error.status).to.equal(429);
     expect(retryAfterHits.length).to.equal(2);
-    expect(retryAfterHits[1] - retryAfterHits[0]).toBeGreaterThanOrEqual(900);
+    expect(retryAfterHits[1] - retryAfterHits[0]).toBeLessThan(500);
+  });
+
+  it("does not read a hexadecimal retry-after as seconds", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=0x10")).catch(
+      (error_: any) => error_
+    );
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(retryAfterHits[1] - retryAfterHits[0]).toBeLessThan(500);
   });
 
   it("waits for a retry-after HTTP date", async () => {
@@ -384,11 +407,13 @@ describe("ofetch", () => {
   });
 
   it("gives the retried attempt a fresh timeout", async () => {
+    const started = Date.now();
     const error = await $fetch(getURL("retry-after?retry-after=1"), {
       timeout: 500,
     }).catch((error_: any) => error_);
     expect(error.status).to.equal(429);
     expect(retryAfterHits.length).to.equal(2);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
   });
 
   it("does not retry when retry-after is past the timer limit", async () => {

@@ -43,11 +43,11 @@ function parseRetryAfter(header: string | null | undefined) {
   if (!header) {
     return undefined;
   }
-  const seconds = Number(header);
-  if (Number.isFinite(seconds)) {
-    return Math.max(0, seconds * 1000);
+  const value = header.trim();
+  if (/^\d+$/.test(value)) {
+    return Number(value) * 1000;
   }
-  const date = Date.parse(header);
+  const date = Date.parse(value);
   if (!Number.isNaN(date)) {
     return Math.max(0, date - Date.now());
   }

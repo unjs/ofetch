@@ -36,6 +36,9 @@ const nullBodyResponses = new Set([101, 204, 205, 304]);
 // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After
 const defaultRetryAfterMax = 60_000;
 
+// setTimeout fires immediately for delays above 2 ** 31 - 1 ms
+const maxTimerDelay = 2_147_483_647;
+
 function parseRetryAfter(header: string | null | undefined) {
   if (!header) {
     return undefined;
@@ -68,7 +71,9 @@ function resolveRetryDelay(context: FetchContext) {
   }
   const retryAfterMax =
     typeof retryAfter === "number" ? retryAfter : defaultRetryAfterMax;
-  return retryAfterDelay > retryAfterMax ? undefined : retryAfterDelay;
+  return retryAfterDelay > retryAfterMax || retryAfterDelay > maxTimerDelay
+    ? undefined
+    : retryAfterDelay;
 }
 
 function wait(delay: number, signal?: AbortSignal | null) {

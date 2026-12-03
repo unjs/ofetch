@@ -348,6 +348,14 @@ describe("ofetch", () => {
     expect(retryAfterHits.length).to.equal(2);
   });
 
+  it("does not retry when retry-after is past the timer limit", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=2592000"), {
+      retryAfter: 3_000_000_000,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
   it("does not retry when retry-after is longer than the default maximum", async () => {
     const error = await $fetch(getURL("retry-after?retry-after=3600")).catch(
       (error_: any) => error_

@@ -342,6 +342,47 @@ describe("ofetch", () => {
     expect(retryAfterHits.length).to.equal(1);
   });
 
+  it("aborts during the retry wait for a Request input", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=2"), {
+      signal: controller.signal,
+    });
+    const error = await $fetch(request).catch((error_: any) => error_);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("prefers the options signal over the Request signal for the wait", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=2"));
+    const error = await $fetch(request, { signal: controller.signal }).catch(
+      (error_: any) => error_
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("ignores the Request signal when the signal option is null", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=1"), {
+      signal: controller.signal,
+    });
+    const error = await $fetch(request, {
+      signal: null, // eslint-disable-line unicorn/no-null
+    }).catch((error_: any) => error_);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+  });
+
   it("gives the retried attempt a fresh timeout", async () => {
     const error = await $fetch(getURL("retry-after?retry-after=1"), {
       timeout: 500,

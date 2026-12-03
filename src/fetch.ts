@@ -76,6 +76,13 @@ function resolveRetryDelay(context: FetchContext) {
     : retryAfterDelay;
 }
 
+function requestSignal({ request, options }: FetchContext) {
+  if (options.signal !== undefined) {
+    return options.signal;
+  }
+  return request instanceof Request ? request.signal : undefined;
+}
+
 function wait(delay: number, signal?: AbortSignal | null) {
   return new Promise<void>((resolve) => {
     const finish = () => {
@@ -123,7 +130,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         const retryDelay = resolveRetryDelay(context);
         if (retryDelay !== undefined) {
           if (retryDelay > 0) {
-            await wait(retryDelay, context.options.signal);
+            await wait(retryDelay, requestSignal(context));
           }
           // Timeout
           return $fetchRaw(context.request, {

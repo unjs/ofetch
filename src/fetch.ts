@@ -205,20 +205,22 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
 
     let abortTimeout: NodeJS.Timeout | undefined;
 
+    let attemptOptions = context.options as RequestInit;
+
     if (context.options.timeout) {
-      context.options.signal = context.options.signal
-        ? AbortSignal.any([
-            AbortSignal.timeout(context.options.timeout),
-            context.options.signal,
-          ])
-        : AbortSignal.timeout(context.options.timeout);
+      attemptOptions = {
+        ...context.options,
+        signal: context.options.signal
+          ? AbortSignal.any([
+              AbortSignal.timeout(context.options.timeout),
+              context.options.signal,
+            ])
+          : AbortSignal.timeout(context.options.timeout),
+      } as RequestInit;
     }
 
     try {
-      context.response = await fetch(
-        context.request,
-        context.options as RequestInit
-      );
+      context.response = await fetch(context.request, attemptOptions);
     } catch (error) {
       context.error = error as Error;
       if (context.options.onRequestError) {

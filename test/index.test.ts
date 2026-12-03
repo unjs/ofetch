@@ -328,6 +328,14 @@ describe("ofetch", () => {
     expect(retryAfterHits[1] - retryAfterHits[0]).toBeGreaterThanOrEqual(900);
   });
 
+  it("gives the retried attempt a fresh timeout", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=1"), {
+      timeout: 500,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+  });
+
   it("does not retry when retry-after is longer than the default maximum", async () => {
     const error = await $fetch(getURL("retry-after?retry-after=3600")).catch(
       (error_: any) => error_

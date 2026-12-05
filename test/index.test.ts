@@ -378,6 +378,34 @@ describe("ofetch", () => {
     expect(retryAfterHits.length).to.equal(1);
   });
 
+  it("stops retrying when a Request signal aborts during the wait with a timeout", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=1"), {
+      signal: controller.signal,
+    });
+    const error = await $fetch(request, { timeout: 500 }).catch(
+      (error_: any) => error_
+    );
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("stops retrying when the signal is already aborted", async () => {
+    const onRequest = vi.fn();
+    const reason = new Error("cancelled");
+    const error = await $fetch(getURL("retry-after"), {
+      signal: AbortSignal.abort(reason),
+      retry: 3,
+      retryDelay: 1,
+      onRequest,
+    }).catch((error_: any) => error_);
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(error.cause).to.equal(reason);
+  });
+
   it("prefers the options signal over the Request signal for the wait", async () => {
     const controller = new AbortController();
     const started = Date.now();

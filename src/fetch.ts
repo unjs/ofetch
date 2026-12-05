@@ -129,14 +129,19 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       ) {
         const retryDelay = resolveRetryDelay(context);
         if (retryDelay !== undefined) {
-          if (retryDelay > 0) {
-            await wait(retryDelay, requestSignal(context));
+          const signal = requestSignal(context);
+          if (retryDelay > 0 && !signal?.aborted) {
+            await wait(retryDelay, signal);
           }
-          // Timeout
-          return $fetchRaw(context.request, {
-            ...context.options,
-            retry: retries - 1,
-          });
+          if (signal?.aborted) {
+            context.error = signal.reason;
+          } else {
+            // Timeout
+            return $fetchRaw(context.request, {
+              ...context.options,
+              retry: retries - 1,
+            });
+          }
         }
       }
     }

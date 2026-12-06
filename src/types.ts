@@ -66,6 +66,14 @@ export interface FetchOptions<R extends ResponseType = ResponseType, T = any>
   /** Delay between retries in milliseconds. */
   retryDelay?: number | ((context: FetchContext<T, R>) => number);
 
+  /**
+   * Maximum `Retry-After` delay in milliseconds before a retry is skipped, or
+   * `false` to ignore the header. Ignored when `retryDelay` is set.
+   *
+   * @default 60000
+   */
+  retryAfter?: number | false;
+
   /** Default is [408, 409, 425, 429, 500, 502, 503, 504] */
   retryStatusCodes?: number[];
 }

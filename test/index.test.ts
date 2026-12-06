@@ -15,6 +15,7 @@ describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
   const getURL = (url: string = "/") =>
     listener.url! + (url.replace(/^\//, "") || "");
+  const retryAfterHits: number[] = [];
 
   const fetch = vi.spyOn(globalThis, "fetch");
 
@@ -52,6 +53,18 @@ describe("ofetch", () => {
         () => new HTTPError({ status: 403, statusMessage: "Forbidden" })
       )
       .all("/408", () => new HTTPError({ status: 408 }))
+      .all("/retry-after", (event) => {
+        retryAfterHits.push(Date.now());
+        const headers = new Headers();
+        const retryAfter = event.url.searchParams.get("retry-after");
+        if (retryAfter) {
+          headers.set("retry-after", retryAfter);
+        }
+        return new Response("", {
+          status: Number(event.url.searchParams.get("status")) || 429,
+          headers,
+        });
+      })
       .all(
         "/204",
         () => null // eslint-disable-line unicorn/no-null
@@ -73,6 +86,7 @@ describe("ofetch", () => {
 
   beforeEach(() => {
     fetch.mockClear();
+    retryAfterHits.length = 0;
   });
 
   it("ok", async () => {
@@ -293,6 +307,208 @@ describe("ofetch", () => {
 
     const race = await Promise.race([slow, fast]);
     expect(race).to.equal("fast");
+  });
+
+  it.each([429, 503])(
+    "waits for retry-after seconds on a %i",
+    async (status) => {
+      const started = Date.now();
+      const error = await $fetch(
+        getURL(`retry-after?status=${status}&retry-after=1`)
+      ).catch((error_: any) => error_);
+      expect(error.status).to.equal(status);
+      expect(retryAfterHits.length).to.equal(2);
+      expect(retryAfterHits[1] - retryAfterHits[0]).toBeGreaterThanOrEqual(900);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    }
+  );
+
+  it("retries at once for an unparseable retry-after", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=soon")).catch(
+      (error_: any) => error_
+    );
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(retryAfterHits[1] - retryAfterHits[0]).toBeLessThan(500);
+  });
+
+  it("does not read a hexadecimal retry-after as seconds", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=0x10")).catch(
+      (error_: any) => error_
+    );
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(retryAfterHits[1] - retryAfterHits[0]).toBeLessThan(500);
+  });
+
+  it("waits for a retry-after HTTP date", async () => {
+    const retryAfter = new Date(Date.now() + 2000).toUTCString();
+    const error = await $fetch(
+      getURL(`retry-after?retry-after=${encodeURIComponent(retryAfter)}`)
+    ).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(retryAfterHits[1]).toBeGreaterThanOrEqual(
+      Date.parse(retryAfter) - 100
+    );
+  });
+
+  it("aborts during the retry wait", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const error = await $fetch(getURL("retry-after?retry-after=2"), {
+      signal: controller.signal,
+    }).catch((error_: any) => error_);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("aborts during the retry wait for a Request input", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=2"), {
+      signal: controller.signal,
+    });
+    const error = await $fetch(request).catch((error_: any) => error_);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("stops retrying when a Request signal aborts during the wait with a timeout", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=1"), {
+      signal: controller.signal,
+    });
+    const error = await $fetch(request, { timeout: 500 }).catch(
+      (error_: any) => error_
+    );
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("stops retrying when the signal is already aborted", async () => {
+    const onRequest = vi.fn();
+    const reason = new Error("cancelled");
+    const error = await $fetch(getURL("retry-after"), {
+      signal: AbortSignal.abort(reason),
+      retry: 3,
+      retryDelay: 1,
+      onRequest,
+    }).catch((error_: any) => error_);
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(error.cause).to.equal(reason);
+  });
+
+  it("prefers the options signal over the Request signal for the wait", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=2"));
+    const error = await $fetch(request, { signal: controller.signal }).catch(
+      (error_: any) => error_
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.cause?.name).to.equal("AbortError");
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("ignores the Request signal when the signal option is null", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const request = new Request(getURL("retry-after?retry-after=1"), {
+      signal: controller.signal,
+    });
+    const error = await $fetch(request, {
+      signal: null, // eslint-disable-line unicorn/no-null
+    }).catch((error_: any) => error_);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+  });
+
+  it("gives the retried attempt a fresh timeout", async () => {
+    const started = Date.now();
+    const error = await $fetch(getURL("retry-after?retry-after=1"), {
+      timeout: 500,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+  });
+
+  it("does not retry when retry-after is past the timer limit", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=2592000"), {
+      retryAfter: 3_000_000_000,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("does not retry when retry-after is longer than the default maximum", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=3600")).catch(
+      (error_: any) => error_
+    );
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("does not retry when a retry-after HTTP date is past the maximum", async () => {
+    const retryAfter = new Date(Date.now() + 3_600_000).toUTCString();
+    const error = await $fetch(
+      getURL(`retry-after?retry-after=${encodeURIComponent(retryAfter)}`)
+    ).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("does not retry when retry-after is longer than the maximum", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=1"), {
+      retryAfter: 500,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("does not retry a 503 when retry-after is past the maximum", async () => {
+    const error = await $fetch(
+      getURL("retry-after?status=503&retry-after=3600")
+    ).catch((error_: any) => error_);
+    expect(error.status).to.equal(503);
+    expect(retryAfterHits.length).to.equal(1);
+  });
+
+  it("retries at once without a retry-after header", async () => {
+    const error = await $fetch(getURL("retry-after")).catch(
+      (error_: any) => error_
+    );
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(retryAfterHits[1] - retryAfterHits[0]).toBeLessThan(500);
+  });
+
+  it("ignores retry-after when retryDelay is set", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=3600"), {
+      retryDelay: 10,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+  });
+
+  it("ignores retry-after when retryAfter is false", async () => {
+    const error = await $fetch(getURL("retry-after?retry-after=1"), {
+      retryAfter: false,
+    }).catch((error_: any) => error_);
+    expect(error.status).to.equal(429);
+    expect(retryAfterHits.length).to.equal(2);
+    expect(retryAfterHits[1] - retryAfterHits[0]).toBeLessThan(500);
   });
 
   it("abort with retry", async () => {

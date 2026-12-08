@@ -34,17 +34,26 @@ export function joinURL(base?: string, path?: string): string {
   return base + path;
 }
 
+const PROTOCOL_REGEX = /^(?:[a-z][a-z\d+.-]+:|\/\/[^/?#])/i;
+
+function hasProtocol(input: string): boolean {
+  return PROTOCOL_REGEX.test(input);
+}
+
 /**
  * Adds the base path to the input path, if it is not already present.
  */
 export function withBase(input = "", base = ""): string {
-  if (!base || base === "/") {
+  if (!base || base === "/" || hasProtocol(input)) {
     return input;
   }
 
   const _base = withoutTrailingSlash(base);
   if (input.startsWith(_base)) {
-    return input;
+    const nextChar = input[_base.length];
+    if (!nextChar || nextChar === "/" || nextChar === "?" || nextChar === "#") {
+      return input;
+    }
   }
 
   return joinURL(_base, input);

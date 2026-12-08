@@ -10,6 +10,7 @@ import {
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
 import { $fetch } from "../src/index.ts";
+import { withBase } from "../src/utils.url.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -114,6 +115,30 @@ describe("ofetch", () => {
     expect(await $fetch("/x?foo=123", { baseURL: getURL("url") })).to.equal(
       "/url/x?foo=123"
     );
+  });
+
+  it("baseURL skips URLs with protocols and respects segment boundaries", async () => {
+    const mockFetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response("ok")
+    );
+    const customFetch = $fetch.create(
+      { baseURL: "/prefix/" },
+      { fetch: mockFetch }
+    );
+
+    await customFetch("https://example.com/x");
+    await customFetch("//example.com/x");
+    await customFetch("/prefixed/x");
+    await customFetch("/prefix/x");
+    await customFetch("/x");
+
+    expect(mockFetch.mock.calls.map(([request]) => request)).toStrictEqual([
+      "https://example.com/x",
+      "//example.com/x",
+      "/prefix/prefixed/x",
+      "/prefix/x",
+      "/prefix/x",
+    ]);
   });
 
   it("stringifies posts body automatically", async () => {
@@ -523,5 +548,67 @@ describe("ofetch", () => {
       signal: expect.any(AbortSignal),
       timeout: 10_000,
     });
+  });
+});
+
+describe("withBase", () => {
+  it("leaves absolute URLs with a scheme untouched", () => {
+    expect(withBase("https://example.com/x", "/prefix/")).toBe(
+      "https://example.com/x"
+    );
+    expect(withBase("http://example.com/x", "https://api.example.com")).toBe(
+      "http://example.com/x"
+    );
+    expect(withBase("data:text/plain,hello", "/prefix/")).toBe(
+      "data:text/plain,hello"
+    );
+    expect(withBase("blob:https://example.com/id", "/prefix/")).toBe(
+      "blob:https://example.com/id"
+    );
+    expect(withBase("custom+scheme://host/x", "/prefix/")).toBe(
+      "custom+scheme://host/x"
+    );
+  });
+
+  it("leaves protocol-relative URLs untouched", () => {
+    expect(withBase("//example.com/x", "/prefix/")).toBe("//example.com/x");
+    expect(withBase("//example.com", "https://api.example.com")).toBe(
+      "//example.com"
+    );
+  });
+
+  it("prefixes relative paths", () => {
+    expect(withBase("/x", "/prefix/")).toBe("/prefix/x");
+    expect(withBase("x", "/prefix/")).toBe("/prefix/x");
+    expect(withBase("/x", "/prefix")).toBe("/prefix/x");
+    expect(withBase("", "/prefix/")).toBe("/prefix");
+    expect(withBase("/", "/prefix/")).toBe("/prefix");
+    expect(withBase("/foo:bar", "/prefix/")).toBe("/prefix/foo:bar");
+    expect(withBase("foo/bar:baz", "/prefix/")).toBe("/prefix/foo/bar:baz");
+  });
+
+  it("leaves paths already carrying the base untouched", () => {
+    expect(withBase("/prefix", "/prefix/")).toBe("/prefix");
+    expect(withBase("/prefix/", "/prefix")).toBe("/prefix/");
+    expect(withBase("/prefix/x", "/prefix/")).toBe("/prefix/x");
+    expect(withBase("/prefix/x", "/prefix")).toBe("/prefix/x");
+    expect(withBase("/prefix?a=1", "/prefix/")).toBe("/prefix?a=1");
+    expect(withBase("/prefix#hash", "/prefix/")).toBe("/prefix#hash");
+  });
+
+  it("prefixes near-miss paths that only share the base text", () => {
+    expect(withBase("/prefixed/x", "/prefix/")).toBe("/prefix/prefixed/x");
+    expect(withBase("/prefixed/x", "/prefix")).toBe("/prefix/prefixed/x");
+    expect(withBase("/prefix-2/x", "/prefix/")).toBe("/prefix/prefix-2/x");
+  });
+
+  it("is a no-op for an empty or root base", () => {
+    expect(withBase("/x", "")).toBe("/x");
+    expect(withBase("/x", "/")).toBe("/x");
+    expect(withBase("x", "/")).toBe("x");
+    expect(withBase("https://example.com/x", "/")).toBe(
+      "https://example.com/x"
+    );
+    expect(withBase("//example.com/x", "/")).toBe("//example.com/x");
   });
 });

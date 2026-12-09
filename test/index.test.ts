@@ -168,6 +168,21 @@ describe("ofetch", () => {
     expect(body).to.deep.eq(message);
   });
 
+  it("serializes body with application/x-www-form-urlencoded content type", async () => {
+    for (const contentType of [
+      "application/x-www-form-urlencoded",
+      "application/x-www-form-urlencoded; charset=utf-8",
+      "Application/X-WWW-Form-Urlencoded; charset=UTF-8",
+    ]) {
+      const { body } = await $fetch(getURL("echo"), {
+        method: "POST",
+        body: { foo: "bar", baz: "qux" },
+        headers: { "content-type": contentType },
+      });
+      expect(body).to.equal("foo=bar&baz=qux");
+    }
+  });
+
   it("Handle Buffer body", async () => {
     const message = "Hallo von Pascal";
     const { body } = await $fetch(getURL("echo"), {

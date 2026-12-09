@@ -134,7 +134,8 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         // Automatically stringify request bodies, when not already a string.
         if (typeof context.options.body !== "string") {
           context.options.body =
-            contentType === "application/x-www-form-urlencoded"
+            contentType?.split(";")[0]?.trim().toLowerCase() ===
+            "application/x-www-form-urlencoded"
               ? new URLSearchParams(
                   context.options.body as Record<string, any>
                 ).toString()

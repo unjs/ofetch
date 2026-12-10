@@ -10,6 +10,7 @@ import {
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
 import { $fetch } from "../src/index.ts";
+import { isJSONSerializable } from "../src/utils.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -176,6 +177,43 @@ describe("ofetch", () => {
       headers: { "Content-Type": "text/plain" },
     });
     expect(body).to.deep.eq(message);
+  });
+
+  it("stringifies a plain object body with a buffer property", async () => {
+    const { body } = await $fetch(getURL("post"), {
+      method: "POST",
+      body: { buffer: "hello" },
+    });
+    expect(body).to.deep.eq({ buffer: "hello" });
+  });
+
+  // Regression guard: typed arrays passed through as binary before the
+  // buffer property fix too, so this passes with and without it.
+  it("does not stringify a Uint8Array body", async () => {
+    const { body } = await $fetch(getURL("echo"), {
+      method: "POST",
+      body: new TextEncoder().encode("hello"),
+      headers: { "Content-Type": "text/plain" },
+    });
+    expect(body).to.equal("hello");
+  });
+
+  it("does not stringify an ArrayBuffer body", async () => {
+    const { body } = await $fetch(getURL("echo"), {
+      method: "POST",
+      body: new TextEncoder().encode("hello").buffer,
+      headers: { "Content-Type": "text/plain" },
+    });
+    expect(body).to.equal("hello");
+  });
+
+  it("does not stringify a DataView body", async () => {
+    const { body } = await $fetch(getURL("echo"), {
+      method: "POST",
+      body: new DataView(new TextEncoder().encode("hello").buffer),
+      headers: { "Content-Type": "text/plain" },
+    });
+    expect(body).to.equal("hello");
   });
 
   it("Handle ReadableStream body", async () => {
@@ -523,5 +561,20 @@ describe("ofetch", () => {
       signal: expect.any(AbortSignal),
       timeout: 10_000,
     });
+  });
+});
+
+describe("isJSONSerializable", () => {
+  it("accepts a plain object with a buffer property", () => {
+    expect(isJSONSerializable({ buffer: "x" })).to.equal(true);
+  });
+
+  it("rejects binary values", () => {
+    expect(isJSONSerializable(new Uint8Array())).to.equal(false);
+    expect(isJSONSerializable(Buffer.from("x"))).to.equal(false);
+    expect(isJSONSerializable(new DataView(new ArrayBuffer(1)))).to.equal(
+      false
+    );
+    expect(isJSONSerializable(new ArrayBuffer(1))).to.equal(false);
   });
 });

@@ -215,7 +215,10 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       switch (responseType) {
         case "json": {
           const data = await context.response.text();
-          if (data) {
+          // An explicitly supplied parser also runs for an empty body, so
+          // it can define a fallback or validation for empty text. The
+          // default JSON parser is still skipped for empty bodies.
+          if (data || context.options.parseResponse) {
             const parseFunction = context.options.parseResponse || JSON.parse;
             context.response._data = parseFunction(data);
           }

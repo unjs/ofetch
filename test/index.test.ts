@@ -28,6 +28,14 @@ describe("ofetch", () => {
       //   });
       // })
       .all("/ok", () => "ok")
+      .all(
+        "/empty",
+        () =>
+          new Response("", {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+      )
       .all("/params", (event) => Object.fromEntries(event.url.searchParams))
       .all("/url/**", (event) => event.url.pathname + event.url.search)
       .all("/echo", async (event) => ({
@@ -89,6 +97,21 @@ describe("ofetch", () => {
       "Cok"
     );
     expect(called).to.equal(1);
+  });
+
+  it("custom parseResponse is called for an empty body", async () => {
+    let called = 0;
+    const parser = (r: any) => {
+      called++;
+      return r || "fallback";
+    };
+    expect(await $fetch(getURL("empty"), { parseResponse: parser })).to.equal(
+      "fallback"
+    );
+    expect(called).to.equal(1);
+    // Without a custom parser, an empty body still resolves to undefined
+    // instead of failing in JSON.parse.
+    expect(await $fetch(getURL("empty"))).toBeUndefined();
   });
 
   it("allows specifying FetchResponse method", async () => {

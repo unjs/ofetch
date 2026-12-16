@@ -382,6 +382,34 @@ describe("ofetch", () => {
     expect(parseParams(path)).toMatchObject({ a: "1", b: "2", c: "3" });
   });
 
+  it("keeps repeated header values when merging with defaults", async () => {
+    const headers: [string, string][] = [
+      ["Accept", "application/json"],
+      ["Accept", "text/plain"],
+    ];
+    const customFetch = $fetch.create({
+      headers: { "x-client": "demo" },
+    });
+    const { headers: received } = await customFetch(getURL("echo"), {
+      headers,
+    });
+    expect(received).to.include({
+      accept: "application/json, text/plain",
+      "x-client": "demo",
+    });
+
+    // A request header still overrides a default of the same name.
+    const overridingFetch = $fetch.create({
+      headers: { accept: "text/html" },
+    });
+    const { headers: overridden } = await overridingFetch(getURL("echo"), {
+      headers,
+    });
+    expect(overridden).to.include({
+      accept: "application/json, text/plain",
+    });
+  });
+
   it("uses request headers", async () => {
     expect(
       await $fetch(

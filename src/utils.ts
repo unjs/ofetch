@@ -128,9 +128,10 @@ function mergeHeaders(
   }
   const headers = new Headers(defaults);
   if (input) {
-    for (const [key, value] of Symbol.iterator in input || Array.isArray(input)
-      ? input
-      : new Headers(input)) {
+    // Normalize through Headers first so repeated field values in tuple
+    // input are combined (as the native constructor does) instead of the
+    // last tuple overwriting earlier ones via `set`.
+    for (const [key, value] of new Headers(input)) {
       headers.set(key, value);
     }
   }

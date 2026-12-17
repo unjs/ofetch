@@ -210,6 +210,20 @@ await ofetch("/api", {
 });
 ```
 
+### `onOkResponse({ request, options, response })`
+
+Use `onOkResponse` for work that only applies to successful HTTP responses.
+It runs after body parsing and `onResponse` when `response.ok` is `true`
+(HTTP 200 through 299), including successful responses with no body.
+
+```js
+await ofetch("/api/orders", {
+  onOkResponse({ response }) {
+    console.log("[orders received]", response._data);
+  },
+});
+```
+
 ### `onResponseError({ request, options, response })`
 
 `onResponseError` is the same as `onResponse` but will be called when fetch happens but `response.ok` is not `true`.

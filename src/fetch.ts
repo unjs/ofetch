@@ -71,6 +71,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         // Timeout
         return $fetchRaw(context.request, {
           ...context.options,
+          baseURL: undefined,
           retry: retries - 1,
         });
       }

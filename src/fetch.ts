@@ -239,6 +239,13 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       );
     }
 
+    if (context.response.ok && context.options.onOkResponse) {
+      await callHooks(
+        context as FetchContext & { response: FetchResponse<any> },
+        context.options.onOkResponse
+      );
+    }
+
     if (
       !context.options.ignoreResponseError &&
       context.response.status >= 400 &&

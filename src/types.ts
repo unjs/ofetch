@@ -111,6 +111,9 @@ export interface FetchHooks<T = any, R extends ResponseType = ResponseType> {
   onResponse?: MaybeArray<
     FetchHook<FetchContext<T, R> & { response: FetchResponse<T> }>
   >;
+  onOkResponse?: MaybeArray<
+    FetchHook<FetchContext<T, R> & { response: FetchResponse<T> }>
+  >;
   onResponseError?: MaybeArray<
     FetchHook<FetchContext<T, R> & { response: FetchResponse<T> }>
   >;

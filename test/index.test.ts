@@ -54,7 +54,7 @@ describe("ofetch", () => {
       .all("/408", () => new HTTPError({ status: 408 }))
       .all(
         "/204",
-        () => null // eslint-disable-line unicorn/no-null
+        () => new Response(null, { status: 204 }) // eslint-disable-line unicorn/no-null
       )
       .all("/timeout", async () => {
         await new Promise((resolve) => {
@@ -503,6 +503,49 @@ describe("ofetch", () => {
     expect(onRequestError).not.toHaveBeenCalled();
     expect(onResponse).toHaveBeenCalledTimes(2);
     expect(onResponseError).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs a sequence of success hooks after the response body is parsed", async () => {
+    const events: string[] = [];
+    const onResponseError = vi.fn();
+
+    await $fetch(getURL("/ok"), {
+      onResponse: () => {
+        events.push("response");
+      },
+      onOkResponse: [
+        async ({ response }) => {
+          expect(response._data).toBe("ok");
+          await Promise.resolve();
+          events.push("first success");
+        },
+        () => {
+          events.push("second success");
+        },
+      ],
+      onResponseError,
+    });
+
+    expect(events).toEqual(["response", "first success", "second success"]);
+    expect(onResponseError).not.toHaveBeenCalled();
+  });
+
+  it("uses the successful HTTP status whether or not there is a body", async () => {
+    const onOkResponse = vi.fn();
+    const onResponseError = vi.fn();
+
+    const endpoint = $fetch.create({ onOkResponse, onResponseError });
+    await endpoint(getURL("/204"));
+    expect(onOkResponse).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        response: expect.objectContaining({ status: 204 }),
+      })
+    );
+
+    await expect(endpoint(getURL("/403"))).rejects.toThrow("403");
+    await endpoint(getURL("/403"), { ignoreResponseError: true });
+    expect(onOkResponse).toHaveBeenCalledOnce();
+    expect(onResponseError).toHaveBeenCalledOnce();
   });
 
   it("default fetch options", async () => {

@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
-import { $fetch } from "../src/index.ts";
+import { $fetch, createFetch } from "../src/index.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -258,6 +258,54 @@ describe("ofetch", () => {
   it("HEAD no content", async () => {
     const res = await $fetch(getURL("/ok"), { method: "HEAD" });
     expect(res).toBeUndefined();
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])(
+    "does not retry a %s Request by default",
+    async (method) => {
+      const fetch = vi.fn(async () => new Response(undefined, { status: 503 }));
+      const ofetch = createFetch({ fetch });
+
+      await expect(ofetch(new Request(getURL(), { method }))).rejects.toThrow(
+        "503"
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("honors retry opt-in and method overrides for a POST Request", async () => {
+    const fetch = vi.fn(async () => new Response(undefined, { status: 503 }));
+    const ofetch = createFetch({ fetch });
+    const request = new Request(getURL(), { method: "POST" });
+
+    await expect(ofetch(request, { retry: 1 })).rejects.toThrow("503");
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    fetch.mockClear();
+    await expect(ofetch(request, { method: "GET" })).rejects.toThrow("503");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips response parsing for a HEAD Request set by onRequest", async () => {
+    const ofetch = createFetch({ fetch: async () => new Response("body") });
+
+    const content = await ofetch(getURL(), {
+      onRequest(context) {
+        context.request = new Request(getURL(), { method: "HEAD" });
+      },
+    });
+
+    expect(content).toBeUndefined();
+  });
+
+  it("serializes a body supplied with a POST Request", async () => {
+    const { body } = await $fetch(
+      new Request(getURL("post"), { method: "POST" }),
+      {
+        body: { num: 42 },
+      }
+    );
+    expect(body).toEqual({ num: 42 });
   });
 
   it("baseURL with retry", async () => {

@@ -313,6 +313,20 @@ describe("ofetch", () => {
       retry: 1,
     });
     expect(urls).toEqual(["/api/users", "/api/users"]);
+
+    urls.length = 0;
+    const hookFetch = createFetch({ fetch: mockFetch });
+    await hookFetch("/initial", {
+      baseURL: "https://example.test/api",
+      retry: 1,
+      onRequest(context) {
+        context.request = "/users";
+      },
+    });
+    expect(urls).toEqual([
+      "https://example.test/api/users",
+      "https://example.test/api/users",
+    ]);
   });
 
   it("retry with number delay", async () => {

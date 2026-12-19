@@ -33,6 +33,8 @@ const retryStatusCodes = new Set([
 // https://developer.mozilla.org/en-US/docs/Web/API/Response/body
 const nullBodyResponses = new Set([101, 204, 205, 304]);
 
+const SKIP_BASE_IF_UNCHANGED = Symbol("skipBaseIfUnchanged");
+
 export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
   const { fetch = globalThis.fetch } = globalOptions;
 
@@ -71,9 +73,9 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         // Timeout
         return $fetchRaw(context.request, {
           ...context.options,
-          baseURL: undefined,
           retry: retries - 1,
-        });
+          [SKIP_BASE_IF_UNCHANGED]: true,
+        } as FetchOptions);
       }
     }
 
@@ -103,6 +105,13 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       error: undefined,
     };
 
+    const skipBaseIfUnchanged = Boolean(
+      (_options as Record<symbol, unknown>)[SKIP_BASE_IF_UNCHANGED]
+    );
+    delete (context.options as unknown as Record<symbol, unknown>)[
+      SKIP_BASE_IF_UNCHANGED
+    ];
+
     // Uppercase method name
     if (context.options.method) {
       context.options.method = context.options.method.toUpperCase();
@@ -113,7 +122,10 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
     }
 
     if (typeof context.request === "string") {
-      if (context.options.baseURL) {
+      if (
+        context.options.baseURL &&
+        (!skipBaseIfUnchanged || context.request !== _request)
+      ) {
         context.request = withBase(context.request, context.options.baseURL);
       }
       if (context.options.query) {

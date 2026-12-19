@@ -33,6 +33,18 @@ const retryStatusCodes = new Set([
 // https://developer.mozilla.org/en-US/docs/Web/API/Response/body
 const nullBodyResponses = new Set([101, 204, 205, 304]);
 
+function getEffectiveMethod(context: FetchContext): string {
+  const method =
+    context.options.method ||
+    (typeof context.request !== "string" &&
+    context.request &&
+    "method" in context.request &&
+    typeof context.request.method === "string"
+      ? context.request.method
+      : undefined);
+  return (method || "GET").toUpperCase();
+}
+
 export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
   const { fetch = globalThis.fetch } = globalOptions;
 
@@ -51,7 +63,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       if (typeof context.options.retry === "number") {
         retries = context.options.retry;
       } else {
-        retries = isPayloadMethod(context.options.method) ? 0 : 1;
+        retries = isPayloadMethod(getEffectiveMethod(context)) ? 0 : 1;
       }
 
       const responseCode = (context.response && context.response.status) || 500;
@@ -127,7 +139,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       }
     }
 
-    if (context.options.body && isPayloadMethod(context.options.method)) {
+    if (context.options.body && isPayloadMethod(getEffectiveMethod(context))) {
       if (isJSONSerializable(context.options.body)) {
         const contentType = context.options.headers.get("content-type");
 
@@ -204,7 +216,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         // https://github.com/JakeChampion/fetch/issues/1454
         (context.response as any)._bodyInit) &&
       !nullBodyResponses.has(context.response.status) &&
-      context.options.method !== "HEAD";
+      getEffectiveMethod(context) !== "HEAD";
     if (hasBody) {
       const responseType =
         (context.options.parseResponse

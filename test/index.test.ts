@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
-import { $fetch } from "../src/index.ts";
+import { $fetch, createFetch } from "../src/index.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -523,5 +523,108 @@ describe("ofetch", () => {
       signal: expect.any(AbortSignal),
       timeout: 10_000,
     });
+  });
+
+  it("uses effective Request method for default retry, body serialization, and HEAD guards", async () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      let calls = 0;
+      const customFetch = createFetch({
+        fetch: async () => {
+          calls++;
+          return new Response("unavailable", { status: 503 });
+        },
+      });
+      await customFetch(new Request("https://example.test/", { method })).catch(
+        () => {}
+      );
+      expect(calls, method).toBe(1);
+    }
+
+    // GET Request still retries once by default
+    let getCalls = 0;
+    const getFetch = createFetch({
+      fetch: async () => {
+        getCalls++;
+        return new Response("unavailable", { status: 503 });
+      },
+    });
+    await getFetch(
+      new Request("https://example.test/", { method: "GET" })
+    ).catch(() => {});
+    expect(getCalls).toBe(2);
+
+    // Explicit numeric retry still opts in for write Requests
+    let optInCalls = 0;
+    const optInFetch = createFetch({
+      fetch: async () => {
+        optInCalls++;
+        return new Response("unavailable", { status: 503 });
+      },
+    });
+    await optInFetch(new Request("https://example.test/", { method: "POST" }), {
+      retry: 2,
+    }).catch(() => {});
+    expect(optInCalls).toBe(3);
+
+    // Explicit options.method overrides Request.method
+    let overrideCalls = 0;
+    const overrideFetch = createFetch({
+      fetch: async () => {
+        overrideCalls++;
+        return new Response("unavailable", { status: 503 });
+      },
+    });
+    await overrideFetch(
+      new Request("https://example.test/", { method: "POST" }),
+      { method: "GET" }
+    ).catch(() => {});
+    expect(overrideCalls).toBe(2);
+
+    // onRequest replacing context.request with a POST Request skips default retry
+    let hookCalls = 0;
+    const hookFetch = createFetch({
+      fetch: async () => {
+        hookCalls++;
+        return new Response("unavailable", { status: 503 });
+      },
+    });
+    await hookFetch("https://example.test/", {
+      onRequest(context) {
+        context.request = new Request("https://example.test/", {
+          method: "POST",
+        });
+      },
+    }).catch(() => {});
+    expect(hookCalls).toBe(1);
+
+    // Overriding JSON object body on a POST Request is serialized
+    let receivedBody: any;
+    let receivedContentType: string | null | undefined;
+    const bodyFetch = createFetch({
+      fetch: async (_req, init) => {
+        receivedBody = init?.body;
+        receivedContentType = new Headers(init?.headers).get("content-type");
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    await bodyFetch(new Request("https://example.test/", { method: "POST" }), {
+      body: { hello: "world" },
+    });
+    expect(receivedBody).toBe(JSON.stringify({ hello: "world" }));
+    expect(receivedContentType).toBe("application/json");
+
+    // HEAD Request does not parse response body even when custom fetch returns one
+    const headFetch = createFetch({
+      fetch: async () =>
+        new Response("not valid json", {
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    const headData = await headFetch(
+      new Request("https://example.test/", { method: "HEAD" })
+    );
+    expect(headData).toBeUndefined();
   });
 });

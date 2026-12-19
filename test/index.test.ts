@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
-import { $fetch } from "../src/index.ts";
+import { $fetch, createFetch } from "../src/index.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -114,6 +114,21 @@ describe("ofetch", () => {
     expect(await $fetch("/x?foo=123", { baseURL: getURL("url") })).to.equal(
       "/url/x?foo=123"
     );
+    expect(
+      await $fetch("/users", { baseURL: getURL("url/api?key=abc") })
+    ).to.equal("/url/api/users?key=abc");
+    expect(
+      await $fetch("/users", {
+        baseURL: getURL("url/api?key=abc"),
+        query: { page: 2 },
+      })
+    ).to.equal("/url/api/users?key=abc&page=2");
+    expect(
+      await $fetch("/users?filter=active", {
+        baseURL: getURL("url/api?key=abc"),
+        query: { page: 2 },
+      })
+    ).to.equal("/url/api/users?key=abc&filter=active&page=2");
   });
 
   it("stringifies posts body automatically", async () => {
@@ -265,6 +280,53 @@ describe("ofetch", () => {
       (error_: any) => error_
     );
     expect(error.request).to.equal(getURL("404"));
+  });
+
+  it("does not re-apply baseURL query on retry after query removal", async () => {
+    const urls: string[] = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      if (urls.length === 1) {
+        return new Response("unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const localFetch = createFetch({ fetch: mockFetch });
+    await localFetch("/users", {
+      baseURL: "/api?archived=true",
+      query: { archived: undefined },
+      retry: 1,
+    });
+    expect(urls).toEqual(["/api/users", "/api/users"]);
+
+    urls.length = 0;
+    const defaultBaseFetch = createFetch({
+      fetch: mockFetch,
+      defaults: { baseURL: "/api?archived=true" },
+    });
+    await defaultBaseFetch("/users", {
+      query: { archived: undefined },
+      retry: 1,
+    });
+    expect(urls).toEqual(["/api/users", "/api/users"]);
+
+    urls.length = 0;
+    const hookFetch = createFetch({ fetch: mockFetch });
+    await hookFetch("/initial", {
+      baseURL: "https://example.test/api",
+      retry: 1,
+      onRequest(context) {
+        context.request = "/users";
+      },
+    });
+    expect(urls).toEqual([
+      "https://example.test/api/users",
+      "https://example.test/api/users",
+    ]);
   });
 
   it("retry with number delay", async () => {

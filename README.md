@@ -298,11 +298,20 @@ const json = await ofetch.native("/sushi").then((r) => r.json());
 const stream = await ofetch("/sse");
 const reader = stream.getReader();
 const decoder = new TextDecoder();
-while (true) {
-  const { done, value } = await reader.read();
-  if (done) break;
-  // Here is the chunked text of the SSE response.
-  const text = decoder.decode(value);
+try {
+  while (true) {
+    const { done, value } = await reader.read();
+    // Flush any buffered bytes when the stream ends.
+    const text = done
+      ? decoder.decode()
+      : decoder.decode(value, { stream: true });
+    if (text) {
+      // A decoded text chunk may contain partial or multiple SSE events.
+    }
+    if (done) break;
+  }
+} finally {
+  reader.releaseLock();
 }
 ```
 

@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
-import { $fetch } from "../src/index.ts";
+import { $fetch, createFetch } from "../src/index.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -523,5 +523,71 @@ describe("ofetch", () => {
       signal: expect.any(AbortSignal),
       timeout: 10_000,
     });
+  });
+});
+
+describe("prebuilt Requests", () => {
+  const url = "https://example.test/";
+  const unavailable = vi.fn(
+    async () => new Response(undefined, { status: 503 })
+  );
+  const requestFetch = createFetch({ fetch: unavailable });
+
+  beforeEach(() => {
+    unavailable.mockClear();
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])(
+    "does not retry a %s Request by default on 503",
+    async (method) => {
+      const request = new Request(url, { method });
+      await expect(requestFetch(request)).rejects.toMatchObject({
+        status: 503,
+      });
+      expect(unavailable).toHaveBeenCalledOnce();
+    }
+  );
+
+  it("retries a POST Request with retry: 1", async () => {
+    const request = new Request(url, { method: "POST" });
+    await expect(requestFetch(request, { retry: 1 })).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(unavailable).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["POST", "GET", 2],
+    ["GET", "POST", 1],
+  ])(
+    "uses the retry policy for a %s Request overridden to %s",
+    async (requestMethod, method, calls) => {
+      const request = new Request(url, { method: requestMethod });
+      await expect(requestFetch(request, { method })).rejects.toMatchObject({
+        status: 503,
+      });
+      expect(unavailable).toHaveBeenCalledTimes(calls);
+    }
+  );
+
+  it("serializes an overriding JSON body for a POST Request", async () => {
+    const request = new Request(url, { method: "POST" });
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response());
+    const customFetch = createFetch({ fetch });
+    await customFetch(request, { body: { num: 42 } });
+    const options = fetch.mock.calls[0][1]!;
+    expect(options.method).toBeUndefined();
+    expect(options.body).toBe(JSON.stringify({ num: 42 }));
+    expect(new Headers(options.headers).get("content-type")).toBe(
+      "application/json"
+    );
+  });
+
+  it("skips a HEAD Request's response body even when present", async () => {
+    const response = new Response("unexpected body");
+    const customFetch = createFetch({ fetch: async () => response });
+    const request = new Request(url, { method: "HEAD" });
+    expect(await customFetch(request)).toBeUndefined();
+    expect(response.bodyUsed).toBe(false);
   });
 });

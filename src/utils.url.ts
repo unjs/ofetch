@@ -44,7 +44,12 @@ export function withBase(input = "", base = ""): string {
 
   const _base = withoutTrailingSlash(base);
   if (input.startsWith(_base)) {
-    return input;
+    // Only treat the base as present at a path boundary:
+    // "/admin-dashboard" does not already have base "/admin".
+    const next = input[_base.length];
+    if (next === undefined || next === "/" || next === "?" || next === "#") {
+      return input;
+    }
   }
 
   return joinURL(_base, input);

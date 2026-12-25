@@ -296,13 +296,12 @@ const json = await ofetch.native("/sushi").then((r) => r.json());
 
 ```js
 const stream = await ofetch("/sse");
-const reader = stream.getReader();
-const decoder = new TextDecoder();
+const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
 while (true) {
   const { done, value } = await reader.read();
   if (done) break;
-  // Here is the chunked text of the SSE response.
-  const text = decoder.decode(value);
+  // Decoded text chunk (may contain partial or multiple SSE events).
+  console.log(value);
 }
 ```
 

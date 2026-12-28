@@ -367,7 +367,7 @@ declare module "ofetch" {
   }
 }
 
-export {};
+
 ```
 
 This lets you pass and use those properties with full type safety throughout `ofetch` calls.

@@ -52,10 +52,7 @@ describe("ofetch", () => {
         () => new HTTPError({ status: 403, statusMessage: "Forbidden" })
       )
       .all("/408", () => new HTTPError({ status: 408 }))
-      .all(
-        "/204",
-        () => null // eslint-disable-line unicorn/no-null
-      )
+      .all("/204", () => null)
       .all("/timeout", async () => {
         await new Promise((resolve) => {
           setTimeout(() => {
@@ -205,7 +202,7 @@ describe("ofetch", () => {
       body: new Readable({
         read() {
           this.push(message);
-          this.push(null); // eslint-disable-line unicorn/no-null
+          this.push(null);
         },
       }),
     });

@@ -28,7 +28,19 @@ export function isJSONSerializable(value: any): boolean {
   if (Array.isArray(value)) {
     return true;
   }
-  if (value.buffer) {
+  // Binary payloads are passed through to `fetch` untouched (as `BodyInit`)
+  // instead of being JSON stringified: Node.js `Buffer`, `TypedArray`s,
+  // `DataView`s and (shared) `ArrayBuffer`s. `ArrayBuffer.isView` covers
+  // `Buffer` (a `Uint8Array` subclass).
+  // Only real binary views count — a plain object that happens to have a
+  // truthy `buffer` property is still JSON serializable.
+  // https://github.com/unjs/ofetch/issues/659
+  if (
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    (typeof SharedArrayBuffer !== "undefined" &&
+      value instanceof SharedArrayBuffer)
+  ) {
     return false;
   }
   // `FormData` and `URLSearchParams` shouldn't have a `toJSON` method,

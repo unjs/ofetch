@@ -10,6 +10,7 @@ import {
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
 import { $fetch } from "../src/index.ts";
+import { isJSONSerializable } from "../src/utils.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -176,6 +177,30 @@ describe("ofetch", () => {
       headers: { "Content-Type": "text/plain" },
     });
     expect(body).to.deep.eq(message);
+  });
+
+  it("JSON stringifies plain objects that have a `buffer` property", async () => {
+    // https://github.com/unjs/ofetch/issues/659
+    // Such bodies used to bypass JSON serialization and were sent as
+    // "[object Object]" with a text/plain content type.
+    const { body, headers } = await $fetch(getURL("echo"), {
+      method: "POST",
+      body: { buffer: "hello", message: "world" },
+    });
+    expect(headers["content-type"]).toBe("application/json");
+    expect(body).toBe('{"buffer":"hello","message":"world"}');
+  });
+
+  it("isJSONSerializable distinguishes binary payloads from plain objects", () => {
+    expect(isJSONSerializable(Buffer.from("x"))).toBe(false);
+    expect(isJSONSerializable(new Uint8Array(1))).toBe(false);
+    expect(isJSONSerializable(new DataView(new ArrayBuffer(1)))).toBe(false);
+    expect(isJSONSerializable(new ArrayBuffer(1))).toBe(false);
+    expect(isJSONSerializable(new SharedArrayBuffer(1))).toBe(false);
+    // Plain objects are JSON serializable even with a truthy `buffer` prop.
+    expect(isJSONSerializable({ buffer: "hello" })).toBe(true);
+    expect(isJSONSerializable({ buffer: null })).toBe(true); // eslint-disable-line unicorn/no-null
+    expect(isJSONSerializable({ buffer: 0 })).toBe(true);
   });
 
   it("Handle ReadableStream body", async () => {

@@ -50,7 +50,17 @@ export function withBase(input = "", base = ""): string {
 
   const _base = withoutTrailingSlash(base);
   if (input.startsWith(_base)) {
-    return input;
+    // A relative base of /api is present in /api/users, but not in /apiv2.
+    const next = input[_base.length];
+    if (
+      !next ||
+      "/?#".includes(next) ||
+      _base.endsWith("/") ||
+      _base.startsWith("//") ||
+      _base.includes("://")
+    ) {
+      return input;
+    }
   }
 
   return joinURL(_base, input);

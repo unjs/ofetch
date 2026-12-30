@@ -10,6 +10,7 @@ import {
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
 import { $fetch } from "../src/index.ts";
+import { withBase } from "../src/utils.url.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -124,6 +125,17 @@ describe("ofetch", () => {
       });
       expect(result).to.equal("/url/x?foo=123");
     }
+  });
+
+  it("matches relative bases only at path boundaries", () => {
+    for (const base of ["/api", "/api\n", "/api/\r\n"]) {
+      expect(withBase("/apiv2", base)).to.equal("/api/apiv2");
+      for (const path of ["/api", "/api/x", "/api?q=1", "/api#top"]) {
+        expect(withBase(path, base)).to.equal(path);
+      }
+    }
+    const url = getURL("apiv2");
+    expect(withBase(url, getURL("api"))).to.equal(url);
   });
 
   it("stringifies posts body automatically", async () => {

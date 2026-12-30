@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
-import { $fetch } from "../src/index.ts";
+import { $fetch, createFetch } from "../src/index.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -258,6 +258,20 @@ describe("ofetch", () => {
   it("HEAD no content", async () => {
     const res = await $fetch(getURL("/ok"), { method: "HEAD" });
     expect(res).toBeUndefined();
+  });
+
+  it("does not retry a prebuilt POST request by default", async () => {
+    let calls = 0;
+    const customFetch = createFetch({
+      fetch: async () => {
+        calls++;
+        return new Response(null, { status: 503 });
+      },
+    });
+    await expect(
+      customFetch(new Request(getURL("/ok"), { method: "POST" }))
+    ).rejects.toThrow();
+    expect(calls).toBe(1);
   });
 
   it("baseURL with retry", async () => {

@@ -109,9 +109,13 @@ export function resolveFetchOptions<
     };
   }
 
+  const method =
+    input?.method ?? defaults?.method ?? (request as Request)?.method;
+
   return {
     ...defaults,
     ...input,
+    ...(method ? { method } : {}),
     query,
     params: query,
     headers,

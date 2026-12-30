@@ -116,6 +116,16 @@ describe("ofetch", () => {
     );
   });
 
+  it("joins a baseURL ending in a line break before appending the query", async () => {
+    for (const suffix of ["\r", "\n", "\r\n"]) {
+      const result = await $fetch("/x", {
+        baseURL: getURL("url/") + suffix,
+        query: { foo: "123" },
+      });
+      expect(result).to.equal("/url/x?foo=123");
+    }
+  });
+
   it("stringifies posts body automatically", async () => {
     const { body } = await $fetch(getURL("post"), {
       method: "POST",

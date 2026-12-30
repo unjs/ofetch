@@ -42,20 +42,25 @@ function exposeDefaultRetry(options: FetchOptions): void {
     return;
   }
 
+  let sealedRetry: FetchOptions["retry"];
   // Follow method changes without copying the default into a spread of options.
   // A previous hook may have frozen the options. Keep the original error in that case.
   Reflect.defineProperty(options, "retry", {
     configurable: true,
     enumerable: false,
     get() {
-      return defaultRetry(options.method);
+      return sealedRetry ?? defaultRetry(options.method);
     },
     set(value: FetchOptions["retry"]) {
-      Object.defineProperty(options, "retry", {
+      const replaced = Reflect.defineProperty(options, "retry", {
         value,
         writable: true,
         enumerable: true,
       });
+      // A hook can seal the options after the accessor has been installed.
+      if (!replaced) {
+        sealedRetry = value;
+      }
     },
   });
 }

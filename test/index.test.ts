@@ -335,6 +335,22 @@ describe("ofetch", () => {
     expect(seen).to.deep.equal([408, 408]);
   });
 
+  it("allows an error hook to disable retries after sealing the options", async () => {
+    const seen: (number | false | undefined)[] = [];
+    await expect(
+      $fetch(getURL("408"), {
+        retry: undefined,
+        onResponseError({ options }) {
+          seen.push(options.retry);
+          Object.seal(options);
+          options.retry = false;
+          seen.push(options.retry);
+        },
+      })
+    ).rejects.toMatchObject({ status: 408 });
+    expect(seen).to.deep.equal([1, false]);
+  });
+
   it("baseURL with retry", async () => {
     const error = await $fetch("", { baseURL: getURL("404"), retry: 3 }).catch(
       (error_: any) => error_

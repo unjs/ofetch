@@ -39,7 +39,11 @@ export function joinURL(base?: string, path?: string): string {
  */
 export function withBase(input = "", base = ""): string {
   // A line ending from configuration must not hide the trailing slash.
-  base = base.replace(/[\r\n]+$/, "");
+  let end = base.length;
+  while (end > 0 && (base[end - 1] === "\r" || base[end - 1] === "\n")) {
+    end--;
+  }
+  base = base.slice(0, end);
   if (!base || base === "/") {
     return input;
   }

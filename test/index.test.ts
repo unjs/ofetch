@@ -260,6 +260,81 @@ describe("ofetch", () => {
     expect(res).toBeUndefined();
   });
 
+  it("lets response error hooks inspect and override the retry budget", async () => {
+    const attempts: (number | false | undefined)[] = [];
+    for (const method of ["GET", "POST"]) {
+      await expect(
+        $fetch(getURL("408"), {
+          method,
+          onResponseError({ options }) {
+            attempts.push(options.retry);
+            options.retry = false;
+          },
+        })
+      ).rejects.toMatchObject({ status: 408 });
+    }
+    expect(attempts).to.deep.equal([1, 0]);
+  });
+
+  it.each([
+    ["GET", "GET", [1, 0]],
+    ["GET", "POST", [1]],
+    ["POST", "GET", [0, 0]],
+  ] as const)(
+    "shows the implicit retry budget when a hook takes %s to %s",
+    async (method, next, expected) => {
+      const failing = $fetch.create(
+        {},
+        {
+          fetch: async () => {
+            throw new TypeError("offline");
+          },
+        }
+      );
+      const seen: (number | false | undefined)[] = [];
+      await expect(
+        failing("/test", {
+          method,
+          onRequestError({ options }) {
+            seen.push(options.retry);
+            options.method = next;
+          },
+        })
+      ).rejects.toThrow("offline");
+      expect(seen).to.deep.equal(expected);
+    }
+  );
+
+  it("does not pin a retry default when an error hook copies options", async () => {
+    const attempts: (string | undefined)[] = [];
+    await expect(
+      $fetch(getURL("408"), {
+        method: "GET",
+        retry: undefined,
+        onResponseError(context) {
+          attempts.push(context.options.method);
+          context.options = { ...context.options, method: "POST" };
+        },
+      })
+    ).rejects.toMatchObject({ status: 408 });
+    expect(attempts).to.deep.equal(["GET"]);
+  });
+
+  it("keeps the original error and retries when a response hook freezes options", async () => {
+    const seen: number[] = [];
+    await expect(
+      $fetch(getURL("408"), {
+        onResponse({ options }) {
+          Object.freeze(options);
+        },
+        onResponseError({ response }) {
+          seen.push(response.status);
+        },
+      })
+    ).rejects.toMatchObject({ status: 408 });
+    expect(seen).to.deep.equal([408, 408]);
+  });
+
   it("baseURL with retry", async () => {
     const error = await $fetch("", { baseURL: getURL("404"), retry: 3 }).catch(
       (error_: any) => error_

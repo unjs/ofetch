@@ -33,6 +33,33 @@ const retryStatusCodes = new Set([
 // https://developer.mozilla.org/en-US/docs/Web/API/Response/body
 const nullBodyResponses = new Set([101, 204, 205, 304]);
 
+function defaultRetry(method?: string): number {
+  return isPayloadMethod(method) ? 0 : 1;
+}
+
+function exposeDefaultRetry(options: FetchOptions): void {
+  if (options.retry !== undefined) {
+    return;
+  }
+
+  // Follow method changes without copying the default into a spread of options.
+  // A previous hook may have frozen the options. Keep the original error in that case.
+  Reflect.defineProperty(options, "retry", {
+    configurable: true,
+    enumerable: false,
+    get() {
+      return defaultRetry(options.method);
+    },
+    set(value: FetchOptions["retry"]) {
+      Object.defineProperty(options, "retry", {
+        value,
+        writable: true,
+        enumerable: true,
+      });
+    },
+  });
+}
+
 export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
   const { fetch = globalThis.fetch } = globalOptions;
 
@@ -46,13 +73,9 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         !context.options.timeout) ||
       false;
     // Retry
-    if (context.options.retry !== false && !isAbort) {
-      let retries;
-      if (typeof context.options.retry === "number") {
-        retries = context.options.retry;
-      } else {
-        retries = isPayloadMethod(context.options.method) ? 0 : 1;
-      }
+    const { retry, method } = context.options;
+    if (retry !== false && !isAbort) {
+      const retries = typeof retry === "number" ? retry : defaultRetry(method);
 
       const responseCode = (context.response && context.response.status) || 500;
       if (
@@ -185,6 +208,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
     } catch (error) {
       context.error = error as Error;
       if (context.options.onRequestError) {
+        exposeDefaultRetry(context.options);
         await callHooks(
           context as FetchContext & { error: Error },
           context.options.onRequestError
@@ -245,6 +269,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       context.response.status < 600
     ) {
       if (context.options.onResponseError) {
+        exposeDefaultRetry(context.options);
         await callHooks(
           context as FetchContext & { response: FetchResponse<any> },
           context.options.onResponseError

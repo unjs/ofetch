@@ -51,7 +51,12 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       if (typeof context.options.retry === "number") {
         retries = context.options.retry;
       } else {
-        retries = isPayloadMethod(context.options.method) ? 0 : 1;
+        const method =
+          context.options.method ||
+          (context.request instanceof Request
+            ? context.request.method
+            : undefined);
+        retries = isPayloadMethod(method) ? 0 : 1;
       }
 
       const responseCode = (context.response && context.response.status) || 500;

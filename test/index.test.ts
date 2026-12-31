@@ -309,6 +309,13 @@ describe("ofetch", () => {
     await expect(abortHandle()).rejects.toThrow(/aborted/);
   });
 
+  it("does not retry prebuilt payload Request by default", async () => {
+    await $fetch(new Request(getURL("408"), { method: "POST" })).catch(
+      () => {}
+    );
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("passing request obj should return request obj in error", async () => {
     const error = await $fetch(getURL("/403"), { method: "post" }).catch(
       (error: any) => error

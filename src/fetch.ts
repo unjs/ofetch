@@ -33,6 +33,15 @@ const retryStatusCodes = new Set([
 // https://developer.mozilla.org/en-US/docs/Web/API/Response/body
 const nullBodyResponses = new Set([101, 204, 205, 304]);
 
+function getRequestMethod(context: FetchContext): string {
+  const method =
+    context.options.method ||
+    (context.request && typeof (context.request as Request).method === "string"
+      ? (context.request as Request).method
+      : undefined);
+  return (method || "GET").toUpperCase();
+}
+
 export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
   const { fetch = globalThis.fetch } = globalOptions;
 
@@ -51,12 +60,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       if (typeof context.options.retry === "number") {
         retries = context.options.retry;
       } else {
-        const method =
-          context.options.method ||
-          (context.request instanceof Request
-            ? context.request.method
-            : undefined);
-        retries = isPayloadMethod(method) ? 0 : 1;
+        retries = isPayloadMethod(getRequestMethod(context)) ? 0 : 1;
       }
 
       const responseCode = (context.response && context.response.status) || 500;
@@ -132,7 +136,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
       }
     }
 
-    if (context.options.body && isPayloadMethod(context.options.method)) {
+    if (context.options.body && isPayloadMethod(getRequestMethod(context))) {
       if (isJSONSerializable(context.options.body)) {
         const contentType = context.options.headers.get("content-type");
 
@@ -209,7 +213,7 @@ export function createFetch(globalOptions: CreateFetchOptions = {}): $Fetch {
         // https://github.com/JakeChampion/fetch/issues/1454
         (context.response as any)._bodyInit) &&
       !nullBodyResponses.has(context.response.status) &&
-      context.options.method !== "HEAD";
+      getRequestMethod(context) !== "HEAD";
     if (hasBody) {
       const responseType =
         (context.options.parseResponse

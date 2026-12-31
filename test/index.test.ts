@@ -309,11 +309,55 @@ describe("ofetch", () => {
     await expect(abortHandle()).rejects.toThrow(/aborted/);
   });
 
-  it("does not retry prebuilt payload Request by default", async () => {
-    await $fetch(new Request(getURL("408"), { method: "POST" })).catch(
-      () => {}
+  it.each(["POST", "PUT", "PATCH", "DELETE"])(
+    "does not retry prebuilt %s Request by default",
+    async (method) => {
+      await expect(
+        $fetch(new Request(getURL("408"), { method }))
+      ).rejects.toMatchObject({ statusCode: 408 });
+      expect(fetch).toHaveBeenCalledOnce();
+    }
+  );
+
+  it("serializes JSON body for prebuilt payload Request", async () => {
+    let capturedInit: RequestInit | undefined;
+    const customFetch = $fetch.create(
+      {},
+      {
+        fetch: async (_req, init) => {
+          capturedInit = init;
+          return new Response(JSON.stringify({ ok: true }), {
+            headers: { "content-type": "application/json" },
+          });
+        },
+      }
     );
-    expect(fetch).toHaveBeenCalledOnce();
+    const res = await customFetch(
+      new Request("https://example.com/api", { method: "POST" }),
+      { body: { num: 42 } }
+    );
+    expect(res).toEqual({ ok: true });
+    expect(capturedInit?.body).toBe(JSON.stringify({ num: 42 }));
+    expect(new Headers(capturedInit?.headers).get("content-type")).toBe(
+      "application/json"
+    );
+  });
+
+  it("skips parsing response body for prebuilt HEAD Request", async () => {
+    const customFetch = $fetch.create(
+      {},
+      {
+        fetch: async () =>
+          new Response(JSON.stringify({ shouldNotParse: true }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      }
+    );
+    const res = await customFetch(
+      new Request("https://example.com/api", { method: "HEAD" })
+    );
+    expect(res).toBeUndefined();
   });
 
   it("passing request obj should return request obj in error", async () => {

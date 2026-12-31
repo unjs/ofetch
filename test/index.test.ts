@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "node:stream";
 import { H3, HTTPError, readBody, serve } from "h3";
-import { $fetch } from "../src/index.ts";
+import { $fetch, createFetch } from "../src/index.ts";
 
 describe("ofetch", () => {
   let listener: ReturnType<typeof serve>;
@@ -108,6 +108,39 @@ describe("ofetch", () => {
 
   it("returns a blob for binary content-type", async () => {
     expect(await $fetch(getURL("binary"))).to.be.instanceOf(Blob);
+  });
+
+  it("preserves UTF-8 characters split across SSE response chunks", async () => {
+    const encoded = new TextEncoder().encode("data: 🐳\n\n");
+    const split = 8;
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoded.slice(0, split));
+          controller.enqueue(encoded.slice(split));
+          controller.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } }
+    );
+    const stream = await createFetch({ fetch: async () => response })(
+      "https://example.test/sse",
+      { retry: false }
+    );
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        text += decoder.decode();
+        break;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+
+    expect(text).to.equal("data: 🐳\n\n");
   });
 
   it("baseURL", async () => {

@@ -300,9 +300,15 @@ const reader = stream.getReader();
 const decoder = new TextDecoder();
 while (true) {
   const { done, value } = await reader.read();
-  if (done) break;
-  // Here is the chunked text of the SSE response.
-  const text = decoder.decode(value);
+  if (done) {
+    // Flush any bytes that were buffered while decoding the final chunk.
+    const text = decoder.decode();
+    if (text) console.log(text);
+    break;
+  }
+  // A decoded chunk can end partway through a UTF-8 character or SSE event.
+  const text = decoder.decode(value, { stream: true });
+  if (text) console.log(text);
 }
 ```
 
